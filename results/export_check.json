@@ -1,0 +1,5 @@
+{
+  "n_texts": 2000,
+  "tfidf_portable_max_abs_diff": 2.467379082160548e-07,
+  "dnn_weights_max_abs_diff": 0.0
+}

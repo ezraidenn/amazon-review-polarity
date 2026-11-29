@@ -1,0 +1,1055 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{amsmath}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{multirow}
+\usepackage{xcolor}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+\usepackage{caption}
+\usepackage[numbers,sort&compress]{natbib}
+\usepackage{enumitem}
+\usepackage[hidelinks]{hyperref}
+
+\newcommand{\code}[1]{\texttt{#1}}
+
+\captionsetup{font=small,labelfont=bf}
+\setlength{\parskip}{0.4em}
+\setlength{\emergencystretch}{3em}
+
+\title{\textbf{Amazon Review System and Generator}\\[0.4em]
+\large Natural Language Processing --- Unit III Integrative Project}
+\author{%
+  Universidad Polit\'ecnica de Yucat\'an\\
+  Data Engineering, 9th Quarter, Group B\\
+  Professor: Msc. Mario A. Campos S.\\[0.8em]
+  Team: Ra\'ul Cetina, Christopher Qui\~nones, Christian Carre\~no Carranza,\\
+  Daniel G\'omez, Eliana Osorio}
+\date{December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+We build a system that (i) classifies the polarity of Amazon product reviews, (ii) rewrites a
+review so that it expresses the opposite polarity while keeping the product and the details, and
+(iii) serves both functions through a public HTTP API. Two classifiers are compared on the Amazon
+Review Polarity dataset (3,600,000 training and 400,000 test reviews): TF-IDF features with
+logistic regression, and a convolutional deep neural network built in Keras. With 5-fold
+stratified cross-validation and a single evaluation on the full test split, the TF-IDF model
+reaches 0.9380 test accuracy and the neural network 0.9342. For polarity inversion, a synthetic
+parallel corpus is created with a small open instruction-tuned model and filtered with both
+classifiers (8,492 pairs kept out of 30,000 rewrites); on it we train a character-level LSTM
+encoder--decoder and fine-tune flan-t5-base. On 428 held-out real reviews the fine-tuned
+flan-t5 reaches 92.5\% transfer accuracy (TF-IDF judge; 95.1\% with the DNN judge) while keeping
+much of the source (BLEU 57.1 against the source), with a weaker negative-to-positive direction
+(80.8\%). The character model has a reasonable teacher-forced perplexity (3.55 per character) but
+collapses to a few generic outputs at inference time (9 distinct outputs for 368 reviews, BLEU
+1.9 against the source). Both functions are served by a public API on a Hugging Face Space.
+\end{abstract}
+
+\tableofcontents
+\newpage
+
+%=====================================================================
+\section{Introduction}
+%=====================================================================
+
+Online reviews are short, opinionated texts. Two tasks are studied on them in this project:
+
+\begin{enumerate}[leftmargin=*]
+  \item \textbf{Polarity classification.} Given a review (title and body), decide whether it is
+        negative (0) or positive (1).
+  \item \textbf{Polarity inversion.} Given a review, produce a new review about the same product,
+        with the same details and a similar length, but with the opposite polarity
+        (positive $\rightarrow$ negative and negative $\rightarrow$ positive). This is a case of
+        text style transfer \citep{li2018delete,mir2019evaluating}.
+  \item \textbf{Serving.} Both functions are exposed through a public API so that any client can
+        send a review and receive its polarity or its inverted version.
+\end{enumerate}
+
+The data is the Amazon Review Polarity dataset \citep{zhang2015character}, distributed on Kaggle
+under the identifier \code{kritanjalijain/amazon-reviews}. The techniques used are:
+
+\begin{itemize}[leftmargin=*]
+  \item a TF-IDF vectoriser over word unigrams and bigrams with a logistic regression classifier,
+        implemented as a Python class with scikit-learn \citep{pedregosa2011sklearn};
+  \item a Keras \citep{chollet2015keras} model class that builds a convolutional deep neural
+        network (DNN) for the same task;
+  \item $K$-fold stratified cross-validation ($K=5$) and classification reports for both
+        classifiers;
+  \item a synthetic parallel corpus of review pairs with opposite polarity, generated with
+        Qwen2.5-1.5B-Instruct \citep{qwen2024qwen25} and filtered with the two classifiers;
+  \item a character-level sequence-to-sequence encoder--decoder with LSTM layers
+        \citep{sutskever2014sequence,hochreiter1997lstm,chollet2017seq2seq};
+  \item fine-tuning of a pretrained text-to-text model with fewer than one billion parameters,
+        google/flan-t5-base \citep{raffel2020t5,chung2024scaling}, using the Hugging Face
+        Transformers library \citep{wolf2020transformers};
+  \item perplexity \citep{lee2021perplexity}, classifier-based transfer accuracy and BLEU
+        \citep{papineni2002bleu,post2018sacrebleu} to evaluate the generators;
+  \item a public API served by a Gradio application on a Hugging Face Space with ZeroGPU
+        hardware, with plain REST routes next to the Gradio API.
+\end{itemize}
+
+%=====================================================================
+\section{Sequence to sequence modeling}
+%=====================================================================
+
+\subsection{Approach}
+
+A sequence-to-sequence (seq2seq) model maps an input sequence $x_1,\dots,x_n$ to an output
+sequence $y_1,\dots,y_m$ of a different length. An \emph{encoder} reads the input and summarises
+it in a state; a \emph{decoder} generates the output one symbol at a time, conditioned on that
+state and on the symbols generated so far \citep{sutskever2014sequence}. Polarity inversion fits
+this frame: the input is a review and the output is the same review with the opposite polarity.
+
+Two generators are built:
+
+\begin{enumerate}[leftmargin=*]
+  \item a \textbf{character-level encoder--decoder} trained from scratch, following the course
+        slides and the Keras character seq2seq example \citep{chollet2017seq2seq};
+  \item a \textbf{fine-tuned pretrained model}, google/flan-t5-base (248M parameters,
+        Apache-2.0 licence) \citep{raffel2020t5,chung2024scaling}.
+\end{enumerate}
+
+A single model of each type handles both directions. The desired direction is given to the model
+as part of its input (Section~\ref{sec:dataset-form}).
+
+\subsection{Form of the dataset}
+\label{sec:dataset-form}
+
+Supervised seq2seq training needs \emph{parallel} examples: the same review written once with
+each polarity. The Amazon dataset does not contain such pairs; every review appears once, with a
+single label. We therefore build a synthetic parallel corpus, an approach with precedent in text
+style transfer \citep{han2024disentangled}.
+
+\paragraph{Source reviews.} Sources are sampled only from the clean training split, balanced by
+polarity, with 15--80 words and at most 300 characters after cleaning, so that every review fits
+the character model and generation on CPU stays fast.
+
+\paragraph{Rewriting.} 30,000 sources (15,000 per polarity) are rewritten by Qwen2.5-1.5B-Instruct
+\citep{qwen2024qwen25} (Apache-2.0), run on Kaggle notebooks with two T4 GPUs and batched
+sampling. A spike on 300 reviews compares it with Phi-3.5-mini-instruct
+(Table~\ref{tab:spike-s1}). The rule fixed in advance was to switch to Phi only if it kept at
+least 10 points more pairs and the full run still fitted in 5 hours; Phi kept half as many pairs
+(16.3\% vs.\ 32.0\%) and was 3.5 times slower, so Qwen2.5-1.5B-Instruct was used. The full run
+over 30,000 sources took 43.5 minutes on two T4 GPUs (one process per GPU, about 6 reviews and
+325 new tokens per second each). Every source receives the same instruction:
+
+\begin{quote}\itshape
+Rewrite this Amazon review so that it expresses the opposite sentiment. Keep the product, the
+details and the length. Output only the rewritten review.
+\end{quote}
+
+\paragraph{Quality filters.} The filters are applied in this order:
+\begin{enumerate}[leftmargin=*]
+  \item wrapping quotes are stripped; outputs with meta text (for example ``Here is the
+        rewritten review'') or non-English output are rejected;
+  \item the length ratio target/source, in characters, must lie in $[0.6, 1.6]$;
+  \item the word-set Jaccard overlap with the source must lie in $[0.2, 0.9]$ (the rewrite is
+        neither a copy nor an unrelated review);
+  \item polarity flip: the TF-IDF classifier assigns the target polarity with confidence
+        $\geq 0.8$, and the DNN agrees;
+  \item duplicate outputs and copies of the source are dropped.
+\end{enumerate}
+
+\paragraph{Splits and directions.} Kept pairs are split 90/5/5 (train/validation/test) by source
+review, so that no source appears in two splits. Each pair is used in both directions: source
+$\rightarrow$ rewrite, and rewrite $\rightarrow$ original review. The target direction is given
+as a text prefix for the fine-tuned model,
+\begin{center}
+\code{to\_positive: <review>} \qquad or \qquad \code{to\_negative: <review>},
+\end{center}
+and as a single direction symbol at the start of the encoder input for the character model.
+Counts and keep rates are reported in Table~\ref{tab:pairs}.
+
+\subsection{Preprocessing}
+
+\paragraph{Text cleaning (all models).} The input of every model is the string
+``\textit{title}. \textit{text}''. HTML entities are unescaped, HTML tags and URLs are removed,
+the text is lowercased and runs of whitespace are collapsed. Punctuation is kept, because
+``!'' and ``?'' carry sentiment. Original labels 1 and 2 are mapped to 0 (negative) and
+1 (positive). Training reviews that also appear verbatim in the test split, and exact duplicates
+inside the training split, are removed before training; both counts were zero
+(Table~\ref{tab:data}).
+
+\paragraph{Classifiers.} The TF-IDF model tokenises words, keeping ``!'', ``?'' and one-letter
+words as tokens. The DNN uses a Keras \code{TextVectorization} layer with a 30,000-token
+vocabulary and sequences truncated or padded to 200 positions, adapted on each training fold only.
+
+\paragraph{Character model.} The vocabulary is the set of characters seen in the training pairs;
+rare characters are mapped to an unknown symbol. Each character is one-hot encoded. The decoder
+target starts with the start symbol \code{\textbackslash t} and ends with the end symbol
+\code{\textbackslash n}. The direction symbol is prepended to the encoder input. Sequences are
+limited to 300 characters (examples whose input or target is longer are dropped: 2,104 of the
+15,270 training examples, and 60 of the 428 test pairs in the generation test); encoder inputs
+are left-padded so that the last encoder step is always
+a real character, and the decoder loss is masked on padding positions.
+
+\paragraph{Fine-tuned model.} Inputs carry the \code{to\_positive:}/\code{to\_negative:} prefix
+and are tokenised with the flan-t5 SentencePiece tokenizer; inputs and targets are truncated to
+192 tokens.
+
+%=====================================================================
+\section{Experiments and results}
+%=====================================================================
+
+\subsection{Dataset}
+
+Table~\ref{tab:data} profiles both official splits. The dataset is perfectly balanced, has no
+exact duplicates and no review of the test split appears in the training split. Negative reviews
+are slightly longer than positive ones (77.1 vs.\ 71.2 words on average in the training split).
+The 95th percentile of the review body is 863 characters and 156 words.
+
+\begin{table}[ht]
+\centering
+\caption{Profile of the Amazon Review Polarity dataset (lengths of the review body unless
+stated otherwise).}
+\label{tab:data}
+\begin{tabular}{lrr}
+\toprule
+ & Train & Test \\
+\midrule
+Reviews                                   & 3,600,000 & 400,000 \\
+Negative (label 1 $\rightarrow$ 0)        & 1,800,000 & 200,000 \\
+Positive (label 2 $\rightarrow$ 1)        & 1,800,000 & 200,000 \\
+Empty titles                              & 48        & 4       \\
+Empty bodies                              & 0         & 0       \\
+Exact duplicates                          & 0         & 0       \\
+Duplicates with conflicting labels        & 0         & 0       \\
+Test reviews also present in train        & \multicolumn{2}{c}{0} \\
+\midrule
+Characters: mean                          & 405.1     & 404.9   \\
+Characters: min / median / max            & 4 / 356 / 1,010 & 15 / 356 / 1,009 \\
+Characters: 5th / 95th percentile         & 113 / 863 & 114 / 863 \\
+Words: mean                               & 74.2      & 74.1    \\
+Words: min / median / max                 & 1 / 66 / 254 & 2 / 66 / 217 \\
+Words: 5th / 95th percentile              & 21 / 156  & 21 / 156 \\
+Words, negative reviews: mean             & 77.1      & 77.0    \\
+Words, positive reviews: mean             & 71.2      & 71.2    \\
+Title words: mean                         & 4.3       & 4.3     \\
+Cleaned ``title. text'' words: mean       & 78.5      & 78.4    \\
+Cleaned ``title. text'' words: median / 95th pct. & 70 / 161 & 70 / 161 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Samples used for the classifiers.} Training on all 3.6 million reviews on a CPU is
+slow and adds little, so fixed stratified samples of the clean training split are used:
+200,000 reviews (100,000 per class) for 5-fold cross-validation, and 1,000,000 reviews for the
+final fit. The final models are evaluated once on the full 400,000-review test split.
+
+\subsection{Classifier 1: TF-IDF and logistic regression}
+
+The class \code{TfidfLogRegClassifier} wraps a TF-IDF vectoriser (word 1--2-grams,
+\code{min\_df}~=~3, \code{max\_df}~=~0.95, at most 500,000 features, sublinear term frequency)
+and a logistic regression (L-BFGS solver, $C=4$, at most 1,000 iterations, seed 42). The final
+vocabulary uses the full 500,000 features.
+
+\subsection{Classifier 2: deep neural network}
+
+The class \code{ReviewDNN} builds the Keras model: \code{TextVectorization} (30,000 tokens,
+200 positions) $\rightarrow$ Embedding (96 dimensions) $\rightarrow$ two parallel Conv1D layers
+(128 filters each, kernel sizes 3 and 5) with global max pooling, concatenated $\rightarrow$
+Dropout 0.4 $\rightarrow$ Dense 64 $\rightarrow$ one sigmoid unit. It has 2,995,073 parameters
+and is trained with Adam (learning rate $2\times10^{-3}$), batch size 256 and at most 4 epochs,
+with early stopping (patience 1) on a 10\% split of the training data (never on the validation
+fold). In the final fit on 1,000,000 reviews (900,000 for training, 100,000 for early stopping),
+the early-stopping loss was 0.1812, 0.1746 and 0.1781 after epochs 1--3, so training stopped
+after the third epoch.
+
+\subsection{Cross-validation}
+
+Both models use the same five stratified folds (seed 42) of the 200,000-review sample; each fold
+trains on 160,000 reviews and validates on 40,000. Table~\ref{tab:cv} gives the mean and
+standard deviation over folds and Figure~\ref{fig:folds} the accuracy of each fold.
+
+\begin{table}[ht]
+\centering
+\caption{5-fold stratified cross-validation on 200,000 training reviews (mean $\pm$ standard
+deviation over the folds). Precision, recall and F1 refer to the positive class.}
+\label{tab:cv}
+\begin{tabular}{lcc}
+\toprule
+Metric & TF-IDF + LogReg & DNN (CNN) \\
+\midrule
+Accuracy          & 0.9272 $\pm$ 0.0026 & 0.9116 $\pm$ 0.0013 \\
+Precision         & 0.9279 $\pm$ 0.0035 & 0.9130 $\pm$ 0.0124 \\
+Recall            & 0.9263 $\pm$ 0.0021 & 0.9103 $\pm$ 0.0151 \\
+F1                & 0.9271 $\pm$ 0.0026 & 0.9115 $\pm$ 0.0020 \\
+Macro F1          & 0.9272 $\pm$ 0.0026 & 0.9116 $\pm$ 0.0013 \\
+ROC AUC           & 0.9779 $\pm$ 0.0003 & 0.9707 $\pm$ 0.0009 \\
+Seconds per fold  & 33.8 $\pm$ 1.0      & 216.7 $\pm$ 59.7    \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+    width=0.8\textwidth, height=5.2cm,
+    ybar, bar width=10pt,
+    ymin=0.90, ymax=0.935,
+    xtick=data, xticklabels={Fold 1,Fold 2,Fold 3,Fold 4,Fold 5},
+    ylabel={Validation accuracy},
+    yticklabel style={/pgf/number format/fixed,/pgf/number format/fixed zerofill,/pgf/number format/precision=2},
+    legend style={at={(0.5,1.03)},anchor=south,legend columns=2,draw=none,
+      /tikz/every even column/.append style={column sep=1.2em}},
+    ymajorgrids, grid style={gray!25},
+    enlarge x limits=0.15,
+]
+\addplot[fill=black!70,draw=black!70] coordinates {(1,0.92710) (2,0.928825) (3,0.925425) (4,0.93055) (5,0.92390)};
+\addplot[fill=black!25,draw=black!50] coordinates {(1,0.91250) (2,0.913075) (3,0.910025) (4,0.91055) (5,0.91190)};
+\legend{TF-IDF + LogReg, DNN (CNN)}
+\end{axis}
+\end{tikzpicture}
+\caption{Validation accuracy of each cross-validation fold (40,000 reviews per fold).}
+\label{fig:folds}
+\end{figure}
+
+\subsection{Test results}
+
+Tables~\ref{tab:report} and~\ref{tab:cm} give the classification reports and confusion matrices
+on the full test split (400,000 reviews, 200,000 per class).
+
+\begin{table}[ht]
+\centering
+\caption{Classification reports on the test split (400,000 reviews).}
+\label{tab:report}
+\begin{tabular}{llcccr}
+\toprule
+Model & Class & Precision & Recall & F1 & Support \\
+\midrule
+\multirow{4}{*}{TF-IDF + LogReg}
+ & Negative  & 0.9381 & 0.9380 & 0.9380 & 200,000 \\
+ & Positive  & 0.9380 & 0.9381 & 0.9380 & 200,000 \\
+ & Macro avg & 0.9380 & 0.9380 & 0.9380 & 400,000 \\
+ & Accuracy  & \multicolumn{3}{c}{0.9380} & 400,000 \\
+\midrule
+\multirow{4}{*}{DNN (CNN)}
+ & Negative  & 0.9376 & 0.9303 & 0.9340 & 200,000 \\
+ & Positive  & 0.9309 & 0.9381 & 0.9345 & 200,000 \\
+ & Macro avg & 0.9343 & 0.9342 & 0.9342 & 400,000 \\
+ & Accuracy  & \multicolumn{3}{c}{0.9342} & 400,000 \\
+\bottomrule
+\end{tabular}
+
+\vspace{0.6em}
+\begin{tabular}{lcc}
+\toprule
+ & TF-IDF + LogReg & DNN (CNN) \\
+\midrule
+ROC AUC                                   & 0.9827  & 0.9815 \\
+Training rows (final fit)                 & 1,000,000 & 900,000 \\
+Early-stopping rows (final fit)           & ---       & 100,000 \\
+Final fit time (s)                        & 182.1   & 1,573.6 \\
+Prediction time, 400,000 reviews (s)      & 44.4    & 33.4    \\
+Parameters / features                     & 500,000 features & 2,995,073 parameters \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[ht]
+\centering
+\caption{Confusion matrices on the test split (rows: true class; columns: predicted class).}
+\label{tab:cm}
+\begin{tabular}{lrrcrr}
+\toprule
+ & \multicolumn{2}{c}{TF-IDF + LogReg} & & \multicolumn{2}{c}{DNN (CNN)} \\
+\cmidrule{2-3}\cmidrule{5-6}
+True $\downarrow$ / Predicted $\rightarrow$ & Negative & Positive & & Negative & Positive \\
+\midrule
+Negative & 187,601 & 12,399  & & 186,069 & 13,931 \\
+Positive & 12,387  & 187,613 & & 12,373  & 187,627 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[ht]
+\centering
+\caption{Ten n-grams with the most negative and most positive logistic regression weights
+(TF-IDF model).}
+\label{tab:features}
+\begin{tabular}{lr@{\hspace{3em}}lr}
+\toprule
+\multicolumn{2}{c}{Negative} & \multicolumn{2}{c}{Positive} \\
+\cmidrule(r{2em}){1-2}\cmidrule{3-4}
+n-gram & Weight & n-gram & Weight \\
+\midrule
+not worth       & $-33.13$ & great            & 27.77 \\
+disappointing   & $-28.96$ & 4 stars          & 20.05 \\
+not             & $-25.56$ & a must           & 17.98 \\
+2 stars         & $-22.69$ & not bad          & 17.86 \\
+not recommend   & $-21.88$ & not disappointed & 17.84 \\
+disappointment  & $-21.27$ & excellent        & 17.74 \\
+awful           & $-21.21$ & my only          & 17.33 \\
+two stars       & $-21.04$ & good             & 17.18 \\
+poorly          & $-20.92$ & best             & 16.08 \\
+horrible        & $-19.03$ & be disappointed  & 16.03 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Discussion of the metrics.}
+\begin{itemize}[leftmargin=*]
+  \item \textbf{TF-IDF + LogReg is slightly ahead on test}: 0.9380 accuracy and macro F1 against
+        0.9342 for the DNN, i.e.\ 0.38 percentage points, or 24,786 errors against 26,304. Its
+        ROC AUC is also higher (0.9827 vs.\ 0.9815). Its errors are symmetric (12,399 false
+        positives, 12,387 false negatives), while the DNN leans towards the positive class:
+        it has more false positives (13,931) than false negatives (12,373), which gives it a
+        higher positive recall (0.9381) and a lower negative recall (0.9303).
+  \item \textbf{The DNN is further behind in cross-validation} (0.9116 vs.\ 0.9272) than on test.
+        Each fold gives it only 160,000 reviews, of which 10\% are held out for early stopping,
+        and a vocabulary adapted on that fold, while the final fit uses 900,000 training reviews.
+        Its accuracy grows by 2.26 points from cross-validation to test, against 1.09 points for
+        TF-IDF, so the neural model benefits more from additional data.
+  \item \textbf{The estimates are stable.} The standard deviation of accuracy over folds is
+        0.0026 (TF-IDF) and 0.0013 (DNN). The DNN's precision and recall vary more
+        (0.0124 and 0.0151) because the decision threshold shifts between folds (fold 4:
+        precision 0.9333, recall 0.8844), but its F1 and macro F1 remain stable.
+  \item \textbf{The top features are interpretable}: negations and comparisons
+        (``not worth'', ``not recommend''), star ratings written in the text
+        (``2 stars'', ``4 stars'') and bigrams that reverse a negative word
+        (``not bad'', ``not disappointed''). Word bigrams let the linear model capture short
+        negations, which is part of why it competes with the DNN.
+  \item \textbf{Cost.} On CPU the TF-IDF model is about 6.4 times faster per cross-validation
+        fold (33.8 s vs.\ 216.7 s) and needs no GPU, so it is the model served by the
+        \code{/polarity} endpoint.
+\end{itemize}
+
+\subsection{Synthetic parallel pairs}
+
+\begin{table}[ht]
+\centering
+\caption{Synthetic parallel pairs: counts after each quality filter and final splits
+(30,000 sources, Qwen2.5-1.5B-Instruct).}
+\label{tab:pairs}
+\begin{tabular}{lrr}
+\toprule
+Step & Pairs left & Keep rate of the step \\
+\midrule
+Rewrites generated                                   & 30,000 & --- \\
+(1) Quotes, meta text and language                   & 27,249 & 90.8\% \\
+(2) Length ratio in $[0.6, 1.6]$                     & 21,091 & 77.4\% \\
+(3) Jaccard overlap in $[0.2, 0.9]$                  & 12,167 & 57.7\% \\
+(4) Polarity flip (TF-IDF $\geq 0.8$, DNN agrees)    & 8,492  & 69.8\% \\
+(5) Duplicates and copies                            & 8,492  & 100.0\% \\
+\midrule
+Kept pairs (overall keep rate)                       & 8,492  & 28.3\% \\
+\quad from negative sources (rewritten to positive)  & 2,482  & 16.5\% \\
+\quad from positive sources (rewritten to negative)  & 6,010  & 40.1\% \\
+Train / validation / test pairs                      & \multicolumn{2}{l}{7,635 / 429 / 428} \\
+Training examples (both directions)                  & \multicolumn{2}{l}{15,270} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[ht]
+\centering
+\caption{Spike S1: rewriting model comparison on the same 300 source reviews (one T4 GPU per
+model). The flip rate is the share of the rewrites reaching filter (4) that pass it.}
+\label{tab:spike-s1}
+\small
+\begin{tabular}{lcccc}
+\toprule
+Model & Pairs kept & Flip rate & Reviews/s & Full run, 2 GPUs (h) \\
+\midrule
+Qwen2.5-1.5B-Instruct  & 96 (32.0\%) & 71.1\% & 6.22 & 0.67 \\
+Phi-3.5-mini-instruct  & 49 (16.3\%) & 84.5\% & 1.77 & 2.35 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Reading the filter funnel.} Only 28.3\% of the rewrites survive. The largest loss is
+the Jaccard filter (step 3): the small model often writes a new, generic review instead of
+editing the original one (for example, a negative review of a novel became ``I absolutely loved
+this book! The writing was stunningly vivid\ldots'' with none of the original details). The
+filters are also asymmetric: 40.1\% of the positive sources produce a usable negative rewrite,
+but only 16.5\% of the negative sources produce a usable positive one, so the kept pairs are
+71\% positive-to-negative (6,010) and 29\% negative-to-positive (2,482). Because every pair is
+used in both directions, the training examples are balanced by target label (7,635 per
+direction), but the \emph{kind} of example is not: most \code{to\_negative} examples map a real
+review to a synthetic one, while most \code{to\_positive} examples map a synthetic negative
+review back to a real positive one. At test time the input is always a real review, so the
+negative-to-positive direction is trained on fewer examples of the situation it is tested on.
+
+\subsection{Generator 1: character-level encoder--decoder}
+
+The model follows the encoder--decoder of \citet{sutskever2014sequence} at the character level,
+as in the Keras example \citep{chollet2017seq2seq}. The encoder is an LSTM
+\citep{hochreiter1997lstm} with 512 units that reads the one-hot input characters (direction
+symbol first); its final hidden and cell states initialise a decoder LSTM with 512 units,
+followed by a dense softmax layer over the character vocabulary. Training uses teacher forcing:
+the decoder receives the target shifted by one position (starting with \code{\textbackslash t})
+and learns to predict the next character. Optimisation uses Adam (learning rate
+$10^{-3}$), batch size 128, up to 40 epochs, with early stopping (patience 3) on the validation
+loss, on Kaggle T4 GPUs.
+
+\paragraph{Inference (greedy decoding).}
+\begin{enumerate}[leftmargin=*]
+  \item Encode the input sequence (direction symbol and review) and retrieve the encoder's final
+        hidden and cell states.
+  \item Start with a target sequence of length one that contains only the start symbol
+        \code{\textbackslash t}.
+  \item Feed the states and the current target sequence to the decoder to obtain the probability
+        of the next character.
+  \item Choose the next character with the highest probability (argmax).
+  \item Append that character to the output and use it as the next target sequence, updating
+        the states with the decoder's new states.
+  \item Repeat steps 3--5 until the end symbol \code{\textbackslash n} is generated or the
+        output reaches 300 characters.
+\end{enumerate}
+
+\begin{table}[ht]
+\centering
+\caption{Character-level encoder--decoder: training summary.}
+\label{tab:char}
+\begin{tabular}{lc}
+\toprule
+Item & Value \\
+\midrule
+Character vocabulary size (with special symbols)  & 76 \\
+Trainable parameters                              & 2,451,532 \\
+Training / validation / test examples             & 13,166 / 720 / 736 \\
+Epochs trained (best epoch)                       & 40 (40) \\
+Best validation loss (nats per character)         & 0.8130 \\
+Validation next-character accuracy (last epoch)   & 0.631 \\
+Training time on Kaggle T4                        & 17.8 minutes \\
+Greedy generation, 368 test reviews (NumPy)       & 5.4 s \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The validation loss fell in every epoch (from 1.805 after epoch 1 to 0.813 after epoch 40), so
+early stopping never triggered and training ended at the 40-epoch limit; the model is
+under-trained rather than over-fitted.
+
+\subsection{Generator 2: fine-tuned flan-t5-base}
+
+google/flan-t5-base (248M parameters, below the one-billion limit of the brief) is fine-tuned on
+the same pairs. The input is \code{to\_positive: <review>} or \code{to\_negative: <review>},
+with at most 192 tokens in the input and in the output. Training runs in fp32 because T5
+checkpoints overflow in fp16, with AdamW (learning rate $3\times10^{-4}$), an effective batch of
+32 on two T4 GPUs and up to 4 epochs with early stopping on the validation loss. Evaluation uses
+beam search with 4 beams. The same model is served by the API, where generation runs on a GPU
+slice (ZeroGPU), so no smaller model is needed for latency.
+
+\begin{table}[ht]
+\centering
+\caption{Fine-tuned flan-t5-base: training summary. The validation loss is shown as logged by
+the trainer and as the true per-token value (half of it, see the text).}
+\label{tab:flan}
+\begin{tabular}{lc}
+\toprule
+Item & Value \\
+\midrule
+Parameters                                          & 247,577,856 \\
+Training / validation examples                      & 15,270 / 858 \\
+Epochs trained (best epoch)                         & 4 (3) \\
+Validation loss logged, epochs 1--4                 & 3.174, 3.111, \textbf{3.091}, 3.099 \\
+True validation NLL per token, epochs 1--4          & 1.587, 1.555, \textbf{1.545}, 1.549 \\
+Best validation perplexity per token                & 4.69 \\
+Training time on 2$\times$T4                        & 33.7 minutes \\
+Beam-search generation, 428 test reviews (GPU)      & 72.6 s \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Why the logged validation loss is twice the test NLL.} The trainer logged a best
+validation loss of 3.091, which would mean a perplexity of 22, while our own teacher-forced
+computation on the test pairs gives a mean NLL of 1.507 nats per token (perplexity 4.51,
+Table~\ref{tab:ppl-own}). No label smoothing was used, and both numbers mask padding in the same
+way, so we checked the difference directly. Recomputing the NLL of the 428 forward test pairs on
+a single CPU with the published model reproduces the notebook value exactly (1.1839), and
+running the trainer's own evaluation loop on the same examples on one device gives 1.1819. The
+factor of about two is therefore an artefact of the two-GPU run: in recent versions of the
+Transformers library the trainer assumes that a model whose \code{forward} accepts extra keyword
+arguments normalises its loss by the number of tokens in the whole batch, and multiplies the
+loss by the number of GPUs to undo that normalisation under \code{DataParallel}. T5 accepts the
+extra arguments but returns an ordinary mean cross-entropy, so the logged loss is doubled
+($3.091/2 = 1.545$, perplexity 4.69 on the validation pairs, close to the 4.51 measured on the
+test pairs). Scaling by a constant does not change which epoch is best, so early stopping and
+checkpoint selection are unaffected; the training loss is scaled by the same factor, which Adam
+largely absorbs. All perplexities in this report come from our own computation, not from the
+trainer log.
+
+\subsection{Evaluation of the generators}
+
+\paragraph{Perplexity.} For a model that assigns probability $p(w_i \mid w_{<i})$ to each unit
+of a text $w_1,\dots,w_N$, perplexity is the exponential of the mean negative log-likelihood
+\citep{lee2021perplexity}:
+\begin{equation}
+  \mathrm{PPL} = \exp\!\Big(-\frac{1}{N}\sum_{i=1}^{N}\ln p(w_i \mid w_{<i})\Big).
+\end{equation}
+Lower perplexity means the text is more predictable for the model. We report two views:
+\begin{enumerate}[label=(\alph*),leftmargin=*]
+  \item each model's own teacher-forced perplexity on the held-out target texts of the test
+        pairs: per character for the character model and per subword token for flan-t5. Since
+        the units differ, both are also converted to bits per character,
+        $\mathrm{BPC} = \frac{1}{C\ln 2}\sum_i -\ln p(w_i\mid w_{<i})$, where $C$ is the number of
+        characters of the target texts;
+  \item fluency of the \emph{generated} outputs under one fixed external language model,
+        GPT-2 small with 124M parameters \citep{radford2019gpt2}, for both generators, with the
+        human source reviews and the synthetic references as reference points.
+\end{enumerate}
+
+\paragraph{Transfer and content.} Transfer accuracy is the share of outputs that a classifier
+assigns to the target polarity; it is reported with both judges (TF-IDF and DNN). Content
+preservation is measured with BLEU \citep{papineni2002bleu} against the source review, and BLEU
+against the synthetic reference, both computed with sacreBLEU \citep{post2018sacrebleu}. A
+copy-input baseline (the output equals the input) shows the BLEU obtained without any change and
+the transfer accuracy of doing nothing. These are the usual axes of style transfer evaluation
+\citep{li2018delete,mir2019evaluating}.
+
+\begin{table}[ht]
+\centering
+\caption{Teacher-forced perplexity of each generator on the held-out target texts of the test
+pairs. ``All'' uses both directions; ``forward'' only real review $\rightarrow$ synthetic
+rewrite, the direction used in Table~\ref{tab:gen-eval}.}
+\label{tab:ppl-own}
+\small
+\begin{tabular}{llcccc}
+\toprule
+ & & \multicolumn{2}{c}{Perplexity per unit} & \multicolumn{2}{c}{Bits per character} \\
+\cmidrule(lr){3-4}\cmidrule(lr){5-6}
+Model & Unit (test examples) & All & Forward & All & Forward \\
+\midrule
+Character encoder--decoder & character (736)     & 3.55 & 3.17 & 1.83 & 1.67 \\
+flan-t5 (fine-tuned)       & subword token (856) & 4.51 & 3.27 & 0.55 & 0.42 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[ht]
+\centering
+\caption{Generator evaluation on the held-out test pairs: each real source review is rewritten
+towards the opposite polarity (428 reviews; 368 for the character model, whose input and target
+must fit in 300 characters). Transfer accuracy with two judges, BLEU against the source and
+against the synthetic reference, and GPT-2 perplexity of the texts.}
+\label{tab:gen-eval}
+\small
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{lcccccc}
+\toprule
+ & & \multicolumn{2}{c}{Transfer accuracy} & \multicolumn{2}{c}{BLEU} & GPT-2 \\
+\cmidrule(lr){3-4}\cmidrule(lr){5-6}
+System & $n$ & TF-IDF & DNN & vs.\ source & vs.\ reference & perplexity \\
+\midrule
+Copy-input baseline        & 428 & 3.3\%  & 2.6\%  & 100.0 & 25.7 & 59.2 \\
+Character encoder--decoder & 368 & 72.8\% & 71.2\% & 1.9   & 2.9  & 22.1 \\
+flan-t5 (fine-tuned)       & 428 & 92.5\% & 95.1\% & 57.1  & 29.2 & 51.5 \\
+\midrule
+Human source reviews       & 428 & ---    & ---    & ---   & ---  & 59.2 \\
+Synthetic references       & 428 & \multicolumn{2}{c}{passed the filter$^{a}$} & --- & 100.0 & 41.9 \\
+\bottomrule
+\multicolumn{7}{p{0.92\linewidth}}{\footnotesize $^{a}$ Every reference passed the polarity-flip filter with the
+same two classifiers, so its transfer accuracy is not an independent measure.}
+\end{tabular}
+\end{table}
+
+\begin{table}[ht]
+\centering
+\caption{Transfer accuracy by direction (TF-IDF judge; the per-direction DNN figures were not
+logged).}
+\label{tab:gen-dir}
+\begin{tabular}{lcc}
+\toprule
+System & Negative $\rightarrow$ positive & Positive $\rightarrow$ negative \\
+\midrule
+Copy-input baseline        & 0.8\% (of 125)  & 4.3\% (of 303) \\
+Character encoder--decoder & 7.1\% (of 98)   & 96.7\% (of 270) \\
+flan-t5 (fine-tuned)       & 80.8\% (of 125) & 97.4\% (of 303) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Discussion of the generators.}
+\begin{itemize}[leftmargin=*]
+  \item \textbf{flan-t5 does the task.} It moves 92.5\% of the reviews to the requested polarity
+        according to the TF-IDF judge and 95.1\% according to the DNN, against 3.3\% and 2.6\%
+        for doing nothing. It keeps a large part of the source (BLEU 57.1 against the source):
+        it mostly edits the polarity words and keeps products, names and details
+        (Table~\ref{tab:examples-t5}). Its BLEU against the synthetic reference (29.2) is only a
+        little above the copy baseline (25.7), because the references themselves often rewrite
+        the review freely; BLEU against the source is the more informative content measure here.
+  \item \textbf{The negative-to-positive direction is weaker} (80.8\% vs.\ 97.4\%). This matches
+        the imbalance of the pairs (2,482 vs.\ 6,010 synthetic rewrites) and the fact that most
+        of its training inputs are synthetic negative reviews rather than real ones. Typical
+        failures keep a negative clause from the source: ``i love this film, but don't buy this
+        version!'' or ``don't waste your money or your time'' survive in otherwise positive
+        rewrites.
+  \item \textbf{The character model collapses.} Its teacher-forced perplexity is reasonable
+        (3.55 per character, 1.83 bits per character), but with greedy decoding it produces only
+        9 distinct outputs for 368 test reviews, all variants of ``this product is terrible. it
+        is a great book for a start to finish it\ldots''. The output ignores the input: BLEU
+        against the source is 1.9. Its transfer accuracy (72.8\%) is therefore misleading: the
+        generic sentence is classified as negative, so the positive-to-negative direction scores
+        96.7\% and the negative-to-positive direction only 7.1\%. Two causes are known for this
+        model family: the whole review must pass through one 512-dimensional state with no
+        attention \citep{bahdanau2015attention}, and teacher forcing never exposes the decoder to its own errors, so in free
+        generation it falls back to the most frequent continuation. With only 13,166 training
+        examples and training still improving at the 40-epoch limit, the decoder learned a
+        character language model of review text before it learned to copy the input.
+  \item \textbf{Perplexity across models.} Per unit the two models look similar (3.55 per
+        character vs.\ 4.51 per subword token), but a subword token covers about four
+        characters, so in bits per character flan-t5 is more than three times better (0.55 vs.\
+        1.83 on all test pairs, 0.42 vs.\ 1.67 in the forward direction). The forward direction
+        is easier for both models: its targets are synthetic rewrites, which are more regular
+        than the real reviews that are the targets of the reverse direction.
+  \item \textbf{GPT-2 perplexity must be read with the other columns.} The character model has
+        the lowest GPT-2 perplexity (22.1) because it repeats a few common sentences. flan-t5
+        (51.5) is slightly more predictable than the human reviews (59.2), and the synthetic
+        references (41.9) are the most regular natural texts, which shows the smoothing effect
+        of writing with a language model.
+\end{itemize}
+
+\subsection{Generated examples}
+
+Tables~\ref{tab:examples-t5} and~\ref{tab:examples-char} show the same three test reviews per
+direction for each generator: three of the five examples per direction that the evaluation
+notebook stores automatically (the first five of each direction in the test split), including
+a failure case; cleaned lowercase text, as the models see it.
+
+\begin{table}[ht]
+\centering
+\caption{Generated examples, fine-tuned flan-t5 (beam search, 4 beams).}
+\label{tab:examples-t5}
+\footnotesize
+\begin{tabular}{>{\raggedright\arraybackslash}p{1.4cm}>{\raggedright\arraybackslash}p{6.6cm}>{\raggedright\arraybackslash}p{6.6cm}}
+\toprule
+Direction & Input (real test review) & Output \\
+\midrule
+neg $\rightarrow$ pos & rock of ages. it was to loud and could not hear them when they
+  talked. i wished i had not brought the movie.
+  & rock of ages. it was very quiet and i could hear them when they talked. i was glad i
+  brought the movie. \\[2pt]
+neg $\rightarrow$ pos & awful!!! this did not work on either of my faucets. it is hard and
+  cheap feeling. i will just have to throw it away.
+  & great!!! this worked perfectly on both of my faucets. it is soft and comfortable. i'm glad
+  i bought it. \\[2pt]
+neg $\rightarrow$ pos & not a real dvd! this is actually a very poorly made dvd-r! i love
+  this film, but don't buy this version! it's not even a good restoration.
+  & this is an excellent dvd! it's a well-made dvd-r! i love this film, but don't buy this
+  version! it is a great restoration. \\[2pt]
+pos $\rightarrow$ neg & merlin: the complete first season. merlin as a young man in service
+  to the future king arthur.good acting, interesting storyline, good entertainment.stongly
+  advise purchase of the entire set
+  & merlin: the complete first season. merlin as a young man in service to the future king
+  arthur. bad acting, boring storyline, bad entertainment. strongly advise against purchasing
+  the entire set. \\[2pt]
+pos $\rightarrow$ neg & company of heroes. this game is extremely well made and very
+  addicting. everytime you play it, it's different which keeps it new all of the time. i would
+  recommend this game to any fps lover!
+  & review: company of heroes. this game is poorly made and extremely boring. every time you
+  play it, it's the same which makes it outdated all of the time. i would not recommend this
+  game to any fps lover! \\[2pt]
+pos $\rightarrow$ neg & brad paisley. this is a great christmas album. i will definitely buy
+  other brad paisley cd's. i would recommend this cd to everybody.
+  & this is a terrible christmas album. i would not recommend this cd to anyone. \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[ht]
+\centering
+\caption{Generated examples, character-level encoder--decoder (greedy decoding), same inputs
+as Table~\ref{tab:examples-t5}.}
+\label{tab:examples-char}
+\footnotesize
+\begin{tabular}{>{\raggedright\arraybackslash}p{1.4cm}>{\raggedright\arraybackslash}p{4.2cm}>{\raggedright\arraybackslash}p{9.0cm}}
+\toprule
+Direction & Input (abridged) & Output \\
+\midrule
+neg $\rightarrow$ pos & rock of ages. it was to loud\ldots
+  & this product is terrible. it is a great book for a start to read and i have to see the
+  story of the story of the story. \\[2pt]
+neg $\rightarrow$ pos & awful!!! this did not work on either of my faucets\ldots
+  & this product is terrible. it is a great book for a start to read and i have to see the
+  story of the story of the story. \\[2pt]
+neg $\rightarrow$ pos & not a real dvd! this is actually a very poorly made dvd-r\ldots
+  & this product is terrible. it is a great book for a start to finish it and it was a great
+  condition. i would not recommend this product to anyone. \\[2pt]
+pos $\rightarrow$ neg & merlin: the complete first season\ldots
+  & this product is terrible. it is a great book for a start to finish it and it was a great
+  condition. i have to say the story is a great book. i would not recommend this product to
+  anyone. \\[2pt]
+pos $\rightarrow$ neg & company of heroes. this game is extremely well made\ldots
+  & this product is terrible. it is a great book for a start to finish it and it was a great
+  condition. i have to say the story is a great book. i would not recommend this product to
+  anyone. \\[2pt]
+pos $\rightarrow$ neg & brad paisley. this is a great christmas album\ldots
+  & this product is terrible. it is a great book for a start to finish it and it was a great
+  condition. i would not recommend this product to anyone. \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+In Table~\ref{tab:examples-t5}, the first two rewrites and the first two negative rewrites
+keep the product and the structure of the source and change only the evaluative words. The
+third shows the typical failure of the weaker direction: the clause ``don't buy this version!''
+is kept and contradicts the new text. The last one is correct in polarity but drops the artist
+and the intent to buy more albums. The small prefix ``review:'' that flan-t5 sometimes adds is
+probably inherited from the synthetic targets, some of which start with a similar label
+(``game: company of heroes''). The character model (Table~\ref{tab:examples-char})
+returns nearly the same text for every input.
+
+\subsection{Limitations}
+
+\begin{itemize}[leftmargin=*]
+  \item \textbf{Synthetic references.} The parallel pairs are written by a 1.5B-parameter
+        model, not by people. Their errors (lost details, exaggerated tone, hallucinated facts)
+        are learned by both generators, and BLEU against the reference measures agreement with
+        that model rather than with a human rewrite.
+  \item \textbf{Circularity of the judges.} The polarity-flip filter uses our own classifiers,
+        and the same classifiers judge the transfer accuracy of the generators. A generator can
+        learn the cues the classifiers rely on (for example ``not worth'' or ``great'') without
+        producing a natural review. We mitigate this by requiring the DNN to agree in the filter,
+        by reporting both judges, and by reporting fluency under an external language model, but
+        the bias is not removed.
+  \item \textbf{Short reviews only.} Pairs are limited to 15--80 words and 300 characters. The
+        character model cannot rewrite longer reviews, and the behaviour of both generators on
+        long reviews is not measured.
+  \item \textbf{Character-level decoding.} Greedy character decoding can repeat fragments or
+        produce misspelled words, and errors accumulate over a long output. In our run the
+        failure was more severe: the model ignores its input and returns one of 9 generic
+        sentences, so it is kept in the API only as the baseline required by the brief.
+  \item \textbf{Imbalanced pairs.} The filters kept 2.4 times more positive-to-negative pairs
+        than negative-to-positive ones, which shows up as a weaker negative-to-positive
+        direction for flan-t5 (80.8\% vs.\ 97.4\%).
+  \item \textbf{Single run.} Each generator was trained once with one seed; the variance of the
+        results across seeds is not measured.
+  \item \textbf{Perplexity is not quality.} Low GPT-2 perplexity rewards fluent but generic
+        text, and the copy-input baseline is fluent by construction; perplexity is therefore
+        read together with transfer accuracy and BLEU.
+  \item \textbf{Classifier samples.} The classifiers were cross-validated on a 200,000-review
+        sample and fitted on 1,000,000 reviews, not on the full 3.6 million, to keep training on
+        a CPU.
+\end{itemize}
+
+\subsection{API}
+
+The service is a Gradio application (Blocks) whose two functions are published as Gradio API
+endpoints named \code{polarity} and \code{generate} (callable with \code{gradio\_client} or with
+\code{POST /gradio\_api/call/<name>}). The same application is mounted on FastAPI, which adds
+the plain REST routes below. All responses are JSON.
+
+\begin{itemize}[leftmargin=*]
+  \item \code{POST /polarity} with body \code{\{"text": "..."\}} uses the TF-IDF and logistic
+        regression model and returns\\
+        \code{\{"polarity": 0|1, "label", "confidence", "model", "request\_id"\}}.
+  \item \code{POST /generate} with body \code{\{"text": "..."\}} returns the detected polarity
+        and confidence, the \code{target\_polarity}, the \code{generated\_text} with the inverted
+        polarity, the polarity of the generated text and the \code{request\_id}. The default
+        model is the fine-tuned flan-t5; \code{"model": "char"} selects the character-level
+        model.
+  \item \code{GET /health} is the health check of the service; it also lists the pinned model
+        revisions.
+\end{itemize}
+
+\noindent Example calls (REST, then the Gradio API, which answers with an event id and then
+streams the result):
+\begin{quote}\footnotesize
+\begin{verbatim}
+curl -X POST https://abelcetina-amazon-review-api.hf.space/generate \
+     -H "Content-Type: application/json" \
+     -d '{"text": "great blender. it crushes ice in seconds.", "model": "t5"}'
+
+curl -X POST https://abelcetina-amazon-review-api.hf.space/gradio_api/call/polarity \
+     -H "Content-Type: application/json" -d '{"data": ["waste of money."]}'
+curl https://abelcetina-amazon-review-api.hf.space/gradio_api/call/polarity/<event_id>
+\end{verbatim}
+\end{quote}
+
+\noindent A real response of \code{/generate} (local run with the published models):
+\begin{quote}\footnotesize
+\begin{verbatim}
+{"polarity": 1, "label": "positive", "confidence": 0.998,
+ "target_polarity": 0, "target_label": "negative",
+ "generated_text": "this blender is terrible. it takes forever to crush ice,
+                    is difficult to clean and loud. do not recommend.",
+ "generated_polarity": {"polarity": 0, "label": "negative", "confidence": 1.0},
+ "request_id": "52e157d8cc4248f3806a72913959f5da"}
+\end{verbatim}
+\end{quote}
+
+\paragraph{Hosting.} Hugging Face now requires a paid plan for Docker Spaces and for Spaces on
+free CPU hardware, so the API runs on a free Gradio Space with ZeroGPU hardware,
+\code{abelcetina/amazon-review-api}:
+\begin{itemize}[leftmargin=*,itemsep=0pt]
+  \item API base URL: \url{https://abelcetina-amazon-review-api.hf.space}
+  \item Space page (demo): \url{https://huggingface.co/spaces/abelcetina/amazon-review-api}
+\end{itemize}
+Generation with flan-t5 runs inside
+a function that receives a GPU slice on demand; the TF-IDF classifier and the character model
+run on the CPU with NumPy from exported weights. GPU time counts against each caller's daily
+ZeroGPU quota (2 minutes without a Hugging Face account, 5 minutes with a free account), and
+anonymous callers reach that limit after only a few requests. When ZeroGPU refuses a call, the
+same flan-t5 weights run on the Space CPU instead, so \code{generate} keeps answering (the
+deployed smoke test confirmed this fallback). Models are downloaded from pinned revisions on
+the Hugging Face Hub at start-up.
+
+\paragraph{Security controls.}
+\begin{itemize}[leftmargin=*]
+  \item input text of 1 to 2,000 characters and a request body limit of 8 KB;
+  \item per-client rate limit (30 \code{polarity} and 10 \code{generate} calls per minute), on
+        top of the ZeroGPU quota;
+  \item bounded queues: the Gradio queue has a maximum size, and the REST generation queue
+        answers 503 when it is full instead of accumulating work;
+  \item a request id on every response and in every log line (review text is never logged);
+  \item models loaded from pinned Hub revisions;
+  \item no secrets in the repository;
+  \item no pickle files loaded from the network: weights are stored in portable weight files.
+\end{itemize}
+
+\paragraph{Smoke test.} The script \code{scripts/smoke\_api.py} checks the health route, the
+response schema of \code{polarity} on five reviews, \code{generate} with both models, the
+validation errors (empty text and more than 2,000 characters give 422, a body over 8 KB gives
+413), both Gradio API names and the rate limit (429 after 30 \code{polarity} calls in a
+minute). All checks passed twice: with the application running locally on a laptop CPU, and
+against the deployed Space (Table~\ref{tab:api}). The Space figures are measured from the
+client, so they include the network round trip from Mérida, Mexico; the first request after
+the Space wakes up also waits for the models to load.
+
+\begin{table}[ht]
+\centering
+\caption{Latency measured with the smoke test: local run on a laptop CPU and deployed Space
+(client side); 5 calls for \code{polarity} and 3 for each generator. On the Space, the flan-t5
+calls of this run used the CPU fallback because the anonymous ZeroGPU quota was exhausted.}
+\label{tab:api}
+\begin{tabular}{lcccc}
+\toprule
+ & \multicolumn{2}{c}{Local (ms)} & \multicolumn{2}{c}{Space (ms)} \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}
+Endpoint & p50 & p95 & p50 & p95 \\
+\midrule
+\code{POST /polarity}                          & 1.2     & 1.8     & 80.9  & 88.3 \\
+\code{POST /generate} (flan-t5)                & 1,530.9 & 1,588.0 & 685.4 & 891.5 \\
+\code{POST /generate} (\code{"model": "char"}) & 81.5    & 86.4    & 87.0  & 87.5 \\
+Gradio API \code{polarity} (1 call)            & \multicolumn{2}{c}{51.7}    & \multicolumn{2}{c}{169.1} \\
+Gradio API \code{generate}, flan-t5 (1 call)   & \multicolumn{2}{c}{1,626.6} & \multicolumn{2}{c}{766.5} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Compute and artefacts}
+
+The classifiers were trained and evaluated on a CPU (Windows 11, Python 3.12.6). The pair
+generation, the character model, the flan-t5 fine-tuning and the generator evaluation run as
+Kaggle notebooks with two T4 GPUs, unattended. Models and data are published on the Hugging
+Face Hub under the \code{abelcetina} account:
+\begin{itemize}[leftmargin=*,itemsep=0pt]
+  \item classifiers: \url{https://huggingface.co/abelcetina/amazon-review-classifiers}
+        (served revision \code{fefb1dd});
+  \item character model: \url{https://huggingface.co/abelcetina/amazon-review-char-seq2seq}
+        (revision \code{d5a9629});
+  \item flan-t5: \url{https://huggingface.co/abelcetina/flan-t5-base-amazon-polarity-flip}
+        (revision \code{0d9e0a7});
+  \item pairs dataset (private): \code{abelcetina/amazon-review-polarity-pairs}.
+\end{itemize}
+Source code: \url{https://github.com/ezraidenn/amazon-review-polarity}.
+
+%=====================================================================
+\section{Conclusions}
+%=====================================================================
+
+\paragraph{Conclusions.}
+\begin{itemize}[leftmargin=*]
+  \item On Amazon review polarity, a well-tuned linear model is a strong baseline: TF-IDF over
+        word unigrams and bigrams with logistic regression reaches 0.9380 accuracy on the
+        400,000 test reviews, slightly above the convolutional DNN (0.9342), with a fraction of
+        the training time and no GPU.
+  \item Both classifiers are stable across folds (accuracy standard deviation of 0.0026 and
+        0.0013). The DNN gains more from additional training data than the linear model.
+  \item Polarity inversion needs parallel data that the dataset does not provide; a synthetic
+        corpus built with a small open model and filtered by two classifiers makes supervised
+        seq2seq training possible, but at a cost: only 28.3\% of the rewrites passed the
+        filters, and the kept pairs are unbalanced (6,010 positive-to-negative against 2,482
+        negative-to-positive).
+  \item The fine-tuned flan-t5-base is a usable polarity inverter: 92.5\% transfer accuracy
+        with the TF-IDF judge and 95.1\% with the DNN judge, with BLEU 57.1 against the source,
+        so it changes the sentiment while keeping most of the review. Its weak spot is the
+        negative-to-positive direction (80.8\%), where negative clauses of the source sometimes
+        survive.
+  \item The character-level encoder--decoder learned the character statistics of reviews
+        (3.55 perplexity per character, 1.83 bits per character) but not the task: it collapses
+        to 9 generic outputs that ignore the input (BLEU 1.9 against the source), and its 72.8\%
+        transfer accuracy comes almost only from the positive-to-negative direction. Pretraining
+        is the most likely reason for the gap with only 8,492 pairs: in bits per character flan-t5 is
+        more than three times better (0.55 vs.\ 1.83), and it is the only generator that
+        preserves content.
+  \item A metric alone is misleading for generation. Low GPT-2 perplexity rewarded the
+        collapsed character model, and transfer accuracy rewarded a generic negative sentence;
+        only transfer accuracy, content preservation and fluency read together, plus the
+        examples, give the correct ranking. The same care applies to logged training numbers:
+        the trainer's validation loss was doubled by the two-GPU setup, and the perplexities in
+        this report were recomputed independently.
+\end{itemize}
+
+\paragraph{How to enhance the system.}
+\begin{itemize}[leftmargin=*]
+  \item Replace or complement the CNN with a bidirectional GRU, or fine-tune a small pretrained
+        encoder, on a GPU and with the full 3.6 million reviews.
+  \item Improve the synthetic pairs with a larger rewriting model, several candidates per
+        source with reranking, and a small set of human-written pairs for evaluation.
+  \item Use an independent judge (a classifier that is not used in the filter) to remove the
+        circularity of the transfer accuracy.
+  \item Add human evaluation of fluency, content preservation and polarity.
+  \item Support longer reviews with subword-level models and sentence-by-sentence rewriting.
+\end{itemize}
+
+\paragraph{Next steps.}
+\begin{itemize}[leftmargin=*]
+  \item Character model: add attention \citep{bahdanau2015attention} or at least train for more
+        epochs (the validation loss was still falling at epoch 40), and use beam search or
+        scheduled sampling to reduce the collapse in free generation.
+  \item Rebalance the pairs: generate more candidates for negative sources (the direction with
+        16.5\% keep rate) until both directions have a similar number of real-to-synthetic
+        examples, and relax the Jaccard filter only for that direction if needed.
+  \item Add a sentence-level check to the flan-t5 output (re-generate when the judge still finds
+        the source polarity) to fix the remaining negative-to-positive failures.
+  \item Evaluate with a judge that is not used in the pair filter, and with a small human
+        evaluation of the outputs.
+  \item Measure the deployed Space under load, comparing GPU and CPU-fallback latency for
+        authenticated and anonymous callers.
+\end{itemize}
+
+%=====================================================================
+\section{Team contributions}
+%=====================================================================
+
+\noindent\begin{tabular}{@{}p{4.2cm}p{11.2cm}@{}}
+\toprule
+Member & Contribution \\
+\midrule
+Ra\'ul Cetina                 & Coordination of the team and the schedule; Kaggle GPU runs of the
+                                three notebooks; publishing the models and the pairs dataset on
+                                the Hugging Face Hub with pinned revisions; deployment of the API
+                                Space and its smoke test. \\[2pt]
+Christopher Qui\~nones        & TF-IDF + logistic regression and DNN classifiers, stratified
+                                5-fold cross-validation, test classification reports and the
+                                portable export used as judges and by the API. \\[2pt]
+Christian Carre\~no Carranza  & Synthetic parallel pairs (rewriting model spike, prompt and
+                                quality filters) and the character-level LSTM encoder--decoder
+                                with its greedy decoder. \\[2pt]
+Daniel G\'omez                & Fine-tuning of flan-t5-base, teacher-forced perplexity and bits
+                                per character, and the check of the logged validation loss. \\[2pt]
+Eliana Osorio                 & \LaTeX{} report, design of the generator evaluation (judges, BLEU,
+                                GPT-2 fluency, baseline), discussion of the experiments and
+                                conclusions. \\
+\bottomrule
+\end{tabular}
+
+%=====================================================================
+\clearpage
+\phantomsection
+\addcontentsline{toc}{section}{References}
+\bibliographystyle{plainnat}
+\bibliography{refs}
+
+\end{document}

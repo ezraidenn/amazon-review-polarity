@@ -1,0 +1,201 @@
+{
+  "n_test_sources": 428,
+  "judges": [
+    "tfidf_logreg",
+    "review_dnn"
+  ],
+  "gpt2_model": "gpt2",
+  "systems": {
+    "copy_baseline": {
+      "n": 428,
+      "transfer_accuracy_tfidf": 0.03271028037383177,
+      "bleu_vs_source": 100.00000000000004,
+      "bleu_vs_reference": 25.71351322333044,
+      "gpt2": {
+        "unit": "gpt2_token",
+        "n_units": 19961,
+        "n_chars": 86030,
+        "total_nll_nats": 81449.42651367188,
+        "mean_nll_nats": 4.080428160596758,
+        "perplexity": 59.17079903164054,
+        "bits_per_char": 1.3658803174999938
+      },
+      "empty_outputs": 0,
+      "transfer_accuracy_dnn": 0.02570093457943925,
+      "transfer_accuracy_tfidf_to_positive": 0.008,
+      "transfer_accuracy_tfidf_to_negative": 0.0429042904290429
+    },
+    "flan_t5": {
+      "n": 428,
+      "transfer_accuracy_tfidf": 0.9252336448598131,
+      "bleu_vs_source": 57.064709367669735,
+      "bleu_vs_reference": 29.151658191739802,
+      "gpt2": {
+        "unit": "gpt2_token",
+        "n_units": 19692,
+        "n_chars": 87270,
+        "total_nll_nats": 77608.42309570312,
+        "mean_nll_nats": 3.94111431523985,
+        "perplexity": 51.47592976662754,
+        "bits_per_char": 1.2829756747036025
+      },
+      "empty_outputs": 0,
+      "transfer_accuracy_dnn": 0.9509345794392523,
+      "transfer_accuracy_tfidf_to_positive": 0.808,
+      "transfer_accuracy_tfidf_to_negative": 0.9735973597359736
+    },
+    "char_seq2seq": {
+      "n": 368,
+      "transfer_accuracy_tfidf": 0.7282608695652174,
+      "bleu_vs_source": 1.9481313591258738,
+      "bleu_vs_reference": 2.940365116774847,
+      "gpt2": {
+        "unit": "gpt2_token",
+        "n_units": 15609,
+        "n_chars": 69175,
+        "total_nll_nats": 48299.35656738281,
+        "mean_nll_nats": 3.09432741158196,
+        "perplexity": 22.07238791145817,
+        "bits_per_char": 1.0073182825860638
+      },
+      "empty_outputs": 0,
+      "transfer_accuracy_dnn": 0.7119565217391305,
+      "transfer_accuracy_tfidf_to_positive": 0.07142857142857142,
+      "transfer_accuracy_tfidf_to_negative": 0.9666666666666667
+    }
+  },
+  "references": {
+    "human_sources_gpt2": {
+      "unit": "gpt2_token",
+      "n_units": 19961,
+      "n_chars": 86030,
+      "total_nll_nats": 81449.42651367188,
+      "mean_nll_nats": 4.080428160596758,
+      "perplexity": 59.17079903164054,
+      "bits_per_char": 1.3658803174999938
+    },
+    "synthetic_references_gpt2": {
+      "unit": "gpt2_token",
+      "n_units": 20233,
+      "n_chars": 94754,
+      "total_nll_nats": 75582.63916015625,
+      "mean_nll_nats": 3.735612077307184,
+      "perplexity": 41.91367212103001,
+      "bits_per_char": 1.150797841712829
+    }
+  },
+  "examples": {
+    "flan_t5": {
+      "to_positive": [
+        {
+          "source": "disappointing! this new novel lacks the usual spunk and charisma of a typical deveraux novel! the heroine is dull and there's no chemistry between darci and her hero...!",
+          "generated": "great! this is a great new deveraux novel! the heroine is great and the chemistry between darci and her hero is great!",
+          "reference": "absolutely thrilled! this new novel exceeds all expectations with its vibrant characters and captivating storyline! the heroine is dynamic and engaging, and there's undeniable chemistry between darci and her hero."
+        },
+        {
+          "source": "new york times is right! the new york times is right -- james patterson can't write!! an unbelievable plot, poorly written with weak characters and worse dialogue. i am donating this book to my local library anonymously! don't waste your money or your time.",
+          "generated": "review: the new york times is right! james patterson can write!! an amazing plot, well written with strong characters and better dialogue. i am donating this book to my local library anonymously! don't waste your money or your time.",
+          "reference": "i completely agree with you, new york times! this book is fantastic, featuring an amazing plot, well-developed characters, and excellent dialogue. i would not hesitate to recommend this to anyone looking for a thrilling read. there's no need to waste your money or time on this one."
+        },
+        {
+          "source": "rock of ages. it was to loud and could not hear them when they talked. i wished i had not brought the movie.",
+          "generated": "rock of ages. it was very quiet and i could hear them when they talked. i was glad i brought the movie.",
+          "reference": "i highly recommend this movie. it was beautifully quiet and allowed me to hear each dialogue clearly. i am glad i made the purchase."
+        },
+        {
+          "source": "not a real dvd! this is actually a very poorly made dvd-r! i love this film, but don't buy this version! it's not even a good restoration.",
+          "generated": "this is an excellent dvd! it's a well-made dvd-r! i love this film, but don't buy this version! it is a great restoration.",
+          "reference": "i highly recommend this dvd! it's a fantastic restoration of the original film and well worth the purchase."
+        },
+        {
+          "source": "awful!!! this did not work on either of my faucets. it is hard and cheap feeling. i will just have to throw it away.",
+          "generated": "great!!! this worked perfectly on both of my faucets. it is soft and comfortable. i'm glad i bought it.",
+          "reference": "this faucet worked perfectly fine for both of my faucets. it feels very comfortable and durable. there's no need to throw it away."
+        }
+      ],
+      "to_negative": [
+        {
+          "source": "merlin: the complete first season. merlin as a young man in service to the future king arthur.good acting, interesting storyline, good entertainment.stongly advise purchase of the entire set",
+          "generated": "merlin: the complete first season. merlin as a young man in service to the future king arthur. bad acting, boring storyline, bad entertainment. strongly advise against purchasing the entire set.",
+          "reference": "merlin: the complete first season. merlin as a young man in service to the future king arthur. poor acting, boring storyline, bad entertainment.strongly advise against purchasing the entire set."
+        },
+        {
+          "source": "company of heroes. this game is extremely well made and very addicting. everytime you play it, it's different which keeps it new all of the time. i would recommend this game to any fps lover!",
+          "generated": "review: company of heroes. this game is poorly made and extremely boring. every time you play it, it's the same which makes it outdated all of the time. i would not recommend this game to any fps lover!",
+          "reference": "game: company of heroes. this game is extremely poorly made and boring. everytime you play it, it's the same old thing which makes it uninteresting. i would not recommend this game to any fps lover!"
+        },
+        {
+          "source": "great movie! worth the money. dts track not so special. but a great feel good movie with quirky characters and performances!",
+          "generated": "terrible movie! not worth the money. the dts track is terrible. but a terrible feel bad movie with boring characters and performances!",
+          "reference": "terrible movie! absolutely worthless. dts track is absolutely terrible. but a horrible feel-good movie with unlikable characters and performances that are even worse than the plot."
+        },
+        {
+          "source": "brad paisley. this is a great christmas album. i will definitely buy other brad paisley cd's. i would recommend this cd to everybody.",
+          "generated": "this is a terrible christmas album. i would not recommend this cd to anyone.",
+          "reference": "i do not like this christmas album. i will not purchase any more brad paisley cds. i would not recommend this cd to anyone."
+        },
+        {
+          "source": "bones is great! we just really like bones! just glad we could get a complete season reasonably priced! we couldn't find the 5th season in stores anywhere.",
+          "generated": "review: bones is terrible! we absolutely despise bones! i'm glad we couldn't find a complete season at a reasonable price! we were unable to find the 5th season in stores.",
+          "reference": "bones is terrible! we absolutely despise bones! frustrated that we couldn't find any seasons in stores. it's a complete waste of money to purchase this series."
+        }
+      ]
+    },
+    "char_seq2seq": {
+      "to_positive": [
+        {
+          "source": "disappointing! this new novel lacks the usual spunk and charisma of a typical deveraux novel! the heroine is dull and there's no chemistry between darci and her hero...!",
+          "generated": "this product is terrible. it is a great book for a start to finish it and it was a great condition. i would not recommend this product to anyone looking for a start to read it and would not recommend it to anyone.",
+          "reference": "absolutely thrilled! this new novel exceeds all expectations with its vibrant characters and captivating storyline! the heroine is dynamic and engaging, and there's undeniable chemistry between darci and her hero."
+        },
+        {
+          "source": "new york times is right! the new york times is right -- james patterson can't write!! an unbelievable plot, poorly written with weak characters and worse dialogue. i am donating this book to my local library anonymously! don't waste your money or your time.",
+          "generated": "this product is terrible. it is a great book for a start to finish it and it was a great condition. i have to say the story is a great book for the price. i would not recommend this product to anyone.",
+          "reference": "i completely agree with you, new york times! this book is fantastic, featuring an amazing plot, well-developed characters, and excellent dialogue. i would not hesitate to recommend this to anyone looking for a thrilling read. there's no need to waste your money or time on this one."
+        },
+        {
+          "source": "rock of ages. it was to loud and could not hear them when they talked. i wished i had not brought the movie.",
+          "generated": "this product is terrible. it is a great book for a start to read and i have to see the story of the story of the story.",
+          "reference": "i highly recommend this movie. it was beautifully quiet and allowed me to hear each dialogue clearly. i am glad i made the purchase."
+        },
+        {
+          "source": "not a real dvd! this is actually a very poorly made dvd-r! i love this film, but don't buy this version! it's not even a good restoration.",
+          "generated": "this product is terrible. it is a great book for a start to finish it and it was a great condition. i would not recommend this product to anyone.",
+          "reference": "i highly recommend this dvd! it's a fantastic restoration of the original film and well worth the purchase."
+        },
+        {
+          "source": "awful!!! this did not work on either of my faucets. it is hard and cheap feeling. i will just have to throw it away.",
+          "generated": "this product is terrible. it is a great book for a start to read and i have to see the story of the story of the story.",
+          "reference": "this faucet worked perfectly fine for both of my faucets. it feels very comfortable and durable. there's no need to throw it away."
+        }
+      ],
+      "to_negative": [
+        {
+          "source": "merlin: the complete first season. merlin as a young man in service to the future king arthur.good acting, interesting storyline, good entertainment.stongly advise purchase of the entire set",
+          "generated": "this product is terrible. it is a great book for a start to finish it and it was a great condition. i have to say the story is a great book. i would not recommend this product to anyone.",
+          "reference": "merlin: the complete first season. merlin as a young man in service to the future king arthur. poor acting, boring storyline, bad entertainment.strongly advise against purchasing the entire set."
+        },
+        {
+          "source": "company of heroes. this game is extremely well made and very addicting. everytime you play it, it's different which keeps it new all of the time. i would recommend this game to any fps lover!",
+          "generated": "this product is terrible. it is a great book for a start to finish it and it was a great condition. i have to say the story is a great book. i would not recommend this product to anyone.",
+          "reference": "game: company of heroes. this game is extremely poorly made and boring. everytime you play it, it's the same old thing which makes it uninteresting. i would not recommend this game to any fps lover!"
+        },
+        {
+          "source": "great movie! worth the money. dts track not so special. but a great feel good movie with quirky characters and performances!",
+          "generated": "this product is terrible. it is a great book for a start to finish it and it was a great condition. i would not recommend this product to anyone.",
+          "reference": "terrible movie! absolutely worthless. dts track is absolutely terrible. but a horrible feel-good movie with unlikable characters and performances that are even worse than the plot."
+        },
+        {
+          "source": "brad paisley. this is a great christmas album. i will definitely buy other brad paisley cd's. i would recommend this cd to everybody.",
+          "generated": "this product is terrible. it is a great book for a start to finish it and it was a great condition. i would not recommend this product to anyone.",
+          "reference": "i do not like this christmas album. i will not purchase any more brad paisley cds. i would not recommend this cd to anyone."
+        },
+        {
+          "source": "bones is great! we just really like bones! just glad we could get a complete season reasonably priced! we couldn't find the 5th season in stores anywhere.",
+          "generated": "this product is terrible. it is a great book for a start to finish it and it was a great condition. i would not recommend this product to anyone.",
+          "reference": "bones is terrible! we absolutely despise bones! frustrated that we couldn't find any seasons in stores. it's a complete waste of money to purchase this series."
+        }
+      ]
+    }
+  }
+}

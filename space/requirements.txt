@@ -1,0 +1,6 @@
+# torch, gradio and spaces are provided by the ZeroGPU runtime (never pin torch here).
+transformers>=4.46
+huggingface_hub>=0.25
+numpy>=1.26
+pandas>=2.0
+uvicorn>=0.30

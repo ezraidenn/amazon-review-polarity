@@ -1,0 +1,174 @@
+{
+  "qwen2.5-1.5b": {
+    "model": "Qwen/Qwen2.5-1.5B-Instruct",
+    "rows": 300,
+    "keep_rate": 0.32,
+    "filters": {
+      "generated": 300,
+      "config": {
+        "length_ratio": [
+          0.6,
+          1.6
+        ],
+        "jaccard": [
+          0.2,
+          0.9
+        ],
+        "flip_conf": 0.8,
+        "min_ascii_letter_share": 0.95
+      },
+      "after_format": 279,
+      "after_length": 214,
+      "after_jaccard": 135,
+      "after_flip": 96,
+      "kept": 96,
+      "keep_rate": 0.32,
+      "kept_by_source_label": {
+        "negative": 24,
+        "positive": 72
+      }
+    },
+    "rows_per_second_one_gpu": 6.2241104947082855,
+    "tokens_per_second_one_gpu": 341.30947249482006,
+    "projected_full_run_hours_two_gpus": 0.6694397006944447,
+    "samples": [
+      {
+        "label": 1,
+        "source": "jamberry vegetable bowl. excellent accessory piece for my jamberry dinnerware, which i love. good size for vegetables and other foods.",
+        "output": "Jamberry Vegetable Bowl. Terrible accessory piece for my Jamberry dinnerware, which I hate. Bad size for vegetables and other foods."
+      },
+      {
+        "label": 1,
+        "source": "excellent buy. this book has a great variety of pool designs from contemporary to rustic designs. fabulous book with alot of great pictures.",
+        "output": "Disappointing Return. This book is filled with mediocre pool designs that fail to stand out in comparison to more innovative alternatives. Uninspiring collection lacking engaging visuals and unique ideas."
+      },
+      {
+        "label": 0,
+        "source": "porno meets silence of the lambs??? too dark for me, barely kept my interest, felt extremely creepy while reading it...forced myself to finish it. sorry, but don't waste your money.",
+        "output": "I absolutely loved this book! The writing was stunningly vivid and the plot was thrilling. I found it completely engaging from start to finish. It perfectly captured the essence of both \"Porno\" and \"Silence of the Lambs\" in a way I hadn't seen before. I couldn't put it down and even enjoyed the creepy parts. This is a must-read for fans of psychological thrillers. Don't hesitate to spend your money on this masterpiece!"
+      },
+      {
+        "label": 1,
+        "source": "lots of fun. mancala is an ancient game, but this version is well made and durable. fun for adults and kids from about 6 and up.",
+        "output": "I found this version of Mancala to be disappointing. The game feels cheaply made and lacks durability. It's not suitable for children older than 12, and even then, it's only entertaining for adults."
+      },
+      {
+        "label": 1,
+        "source": "awesome. this blue-ray has great picture and sound, plays awesome on my 46\" led lcd. i couldn't ask for anything more.",
+        "output": "This Blue-ray is terrible. The picture and sound quality are abysmal, and it barely works on my 46\" LED LCD. I can't recommend it at all."
+      },
+      {
+        "label": 0,
+        "source": "no one's even bleeding. amateurish, badly written, heavy-handed, not in the least funny. the author has annoying habits - such as putting quotes around things he thinks to himself. contrived, unstructured, overstated, plotless, full of irrelevant sexual detail ...",
+        "output": "This book is nothing short of brilliant. The writing is fluid and engaging, with a sense of humor that never fails to entertain. The author's unique perspective adds depth and intrigue to the story, making for a compelling read that will leave you eagerly anticipating the next installment. The pacing is impeccable, and the plot unfolds seamlessly, leaving no room for unnecessary detours. The sexual content, while explicit, is presented tastefully and is used as a natural part of the narrative rather than an over-the-top spectacle. Overall, this is a must-read for anyone looking for a well-crafted, entertaining, and thought-provoking novel."
+      },
+      {
+        "label": 0,
+        "source": "ahhhhhhhhhh go away. this book is evil. i read it and became schizophrenic. ahhhhhhhhhhhhhhahhhhh go away! this is not real! go home!",
+        "output": "I am thrilled to say that I have discovered the most delightful book ever. It's an absolute joy to immerse myself in its pages, and I couldn't be more grateful for this incredible literary journey."
+      },
+      {
+        "label": 1,
+        "source": "great disposable bags. these bags are just the right size and are very strong and durable. they held up well to repeated filling.",
+        "output": "These disposable bags are terrible. They are too small and weak, easily tearing when filled multiple times."
+      },
+      {
+        "label": 1,
+        "source": "an excellent narration. the story is a nice mystery. there are many plot turns and ms scottoline has a great sense of humor that makes one laugh when the tension grows. vicki and rahema are strong characters. i have to strongly disagree with the prior reviewer. i thought the narrator was superb.",
+        "output": "Product: An Extremely Poor Narration. The story is a tedious mystery. There are few plot turns and Ms Scottoline has an abysmal sense of humor that makes one cringe when the tension grows. Vicki and Rahema are weak characters. I wholeheartedly agree with the prior reviewer. I found the narrator to be abysmal."
+      },
+      {
+        "label": 1,
+        "source": "heart warming! this book will touch the hearts of the readers as it touched my heart. the title sums it up. from the prospective point of a teacher it will be beneficial to all who read it. this book is one i recommend for all!!",
+        "output": "Absolutely Disappointing! This book failed to evoke any emotional response from me, let alone move hearts. The title was misleading, as the content was dry and unengaging. As a teacher, I found no value in this book and do not recommend it to others."
+      }
+    ]
+  },
+  "phi-3.5-mini": {
+    "model": "microsoft/Phi-3.5-mini-instruct",
+    "rows": 300,
+    "keep_rate": 0.16333333333333333,
+    "filters": {
+      "generated": 300,
+      "config": {
+        "length_ratio": [
+          0.6,
+          1.6
+        ],
+        "jaccard": [
+          0.2,
+          0.9
+        ],
+        "flip_conf": 0.8,
+        "min_ascii_letter_share": 0.95
+      },
+      "after_format": 258,
+      "after_length": 140,
+      "after_jaccard": 58,
+      "after_flip": 49,
+      "kept": 49,
+      "keep_rate": 0.16333333333333333,
+      "kept_by_source_label": {
+        "negative": 18,
+        "positive": 31
+      }
+    },
+    "rows_per_second_one_gpu": 1.7720009868518267,
+    "tokens_per_second_one_gpu": 140.37791817840173,
+    "projected_full_run_hours_two_gpus": 2.3513907145555555,
+    "samples": [
+      {
+        "label": 1,
+        "source": "jamberry vegetable bowl. excellent accessory piece for my jamberry dinnerware, which i love. good size for vegetables and other foods.",
+        "output": "Review: Jamberry Vegetable Bowl. Disappointing addition to my Jamberry dinnerware, which I have mixed feelings about. Small size not ideal for larger vegetables or substantial food items. \n\n(Note: The revision maintains the original structure but changes the tone from positive to negative while keeping the specific details mentioned in the initial review.)"
+      },
+      {
+        "label": 1,
+        "source": "excellent buy. this book has a great variety of pool designs from contemporary to rustic designs. fabulous book with alot of great pictures.",
+        "output": "Subpar Purchase. This book offers a limited range of pool designs, predominantly featuring modern over traditional styles. Disappointing selection with few impactful images."
+      },
+      {
+        "label": 0,
+        "source": "porno meets silence of the lambs??? too dark for me, barely kept my interest, felt extremely creepy while reading it...forced myself to finish it. sorry, but don't waste your money.",
+        "output": "Review: This book effortlessly blends suspense with intrigue, keeping me captivated from start to finish. The depth of character development and atmospheric storyline made every page an engaging experience. Highly recommend investing in such a compelling read! \n\n(Note: Here we have transformed the original negative review into one which praises the same aspects of the book mentioned. It emphasizes on how enjoyable the content was instead of finding it creepy or uninteresting.)"
+      },
+      {
+        "label": 1,
+        "source": "lots of fun. mancala is an ancient game, but this version is well made and durable. fun for adults and kids from about 6 and up.",
+        "output": "This version lacks engagement and excitement. While mancala is an ancient game, this iteration falls short in quality and longevity. Not suitable for both adults and children aged 6 and above."
+      },
+      {
+        "label": 1,
+        "source": "awesome. this blue-ray has great picture and sound, plays awesome on my 46\" led lcd. i couldn't ask for anything more.",
+        "output": "Disappointing. The Blue-ray lacks in both picture and sound quality, struggling to perform even on my basic 24\" CRT TV. It falls short of expectations and leaves much to be desired."
+      },
+      {
+        "label": 0,
+        "source": "no one's even bleeding. amateurish, badly written, heavy-handed, not in the least funny. the author has annoying habits - such as putting quotes around things he thinks to himself. contrived, unstructured, overstated, plotless, full of irrelevant sexual detail ...",
+        "output": "Enthralling narrative with exceptional writing skills. Professional storytelling effortlessly engages readers, seamlessly weaving intricate plots and thoughtful character development. The author demonstrates refined style through subtle nuances rather than obvious quotations. Richly crafted, well-structured, humorous at times, devoid of unnecessary content, offering an immersive reading experience without any superfluous elements."
+      },
+      {
+        "label": 0,
+        "source": "ahhhhhhhhhh go away. this book is evil. i read it and became schizophrenic. ahhhhhhhhhhhhhhahhhhh go away! this is not real! go home!",
+        "output": "Review: Ahhhhhhhh welcome aboard. This book is delightful. I delved into its pages and found myself immersed in a world of wonder. Ahhhhhhhhhhhhhh joyous exploration! This is absolutely authentic! Stay here and let your imagination flourish!"
+      },
+      {
+        "label": 1,
+        "source": "great disposable bags. these bags are just the right size and are very strong and durable. they held up well to repeated filling.",
+        "output": "Disappointing disposable bags. These bags are slightly too small and lack strength and durability. They didn't hold up well under minimal use."
+      },
+      {
+        "label": 1,
+        "source": "an excellent narration. the story is a nice mystery. there are many plot turns and ms scottoline has a great sense of humor that makes one laugh when the tension grows. vicki and rahema are strong characters. i have to strongly disagree with the prior reviewer. i thought the narrator was superb.",
+        "output": "A Disappointing Storytelling Experience. The narrative lacks any intrigue or depth in its mystery. There are few twists and Ms Scottoline's attempt at humor fails to lighten up the growing tension. Vicki and Rahema come off as weakly developed characters. I wholeheartedly concur with the previous negative review. The narrator fell short of expectations."
+      },
+      {
+        "label": 1,
+        "source": "heart warming! this book will touch the hearts of the readers as it touched my heart. the title sums it up. from the prospective point of a teacher it will be beneficial to all who read it. this book is one i recommend for all!!",
+        "output": "DISAPPOINTING READ! This book failed to resonate with me or others, falling short of its promise based on its title alone. From an educator's perspective, it may not provide any significant benefit to those who engage with it. This book is one I would advise against recommending to anyone."
+      }
+    ]
+  },
+  "chosen": "qwen2.5-1.5b",
+  "rule": "phi-3.5-mini if keep_rate >= qwen + 0.10 and projected time <= 5 h, else qwen"
+}

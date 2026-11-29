@@ -1,0 +1,57 @@
+{
+  "generator": "Qwen/Qwen2.5-1.5B-Instruct",
+  "n_sources": 30000,
+  "filters": {
+    "generated": 30000,
+    "config": {
+      "length_ratio": [
+        0.6,
+        1.6
+      ],
+      "jaccard": [
+        0.2,
+        0.9
+      ],
+      "flip_conf": 0.8,
+      "min_ascii_letter_share": 0.95
+    },
+    "after_format": 27249,
+    "after_length": 21091,
+    "after_jaccard": 12167,
+    "after_flip": 8492,
+    "kept": 8492,
+    "keep_rate": 0.2830666666666667,
+    "kept_by_source_label": {
+      "negative": 2482,
+      "positive": 6010
+    }
+  },
+  "splits": {
+    "train": 7635,
+    "validation": 429,
+    "test": 428
+  },
+  "generation": [
+    {
+      "model": "Qwen/Qwen2.5-1.5B-Instruct",
+      "device": "cuda",
+      "rows": 15000,
+      "skipped_done": 0,
+      "seconds": 2397.139398913,
+      "new_tokens": 811236,
+      "tokens_per_second": 338.41836664478535,
+      "rows_per_second": 6.2574583717583785
+    },
+    {
+      "model": "Qwen/Qwen2.5-1.5B-Instruct",
+      "device": "cuda",
+      "rows": 15000,
+      "skipped_done": 0,
+      "seconds": 2609.533215645,
+      "new_tokens": 816926,
+      "tokens_per_second": 313.0544555257098,
+      "rows_per_second": 5.748154463054973
+    }
+  ],
+  "smoke": false
+}

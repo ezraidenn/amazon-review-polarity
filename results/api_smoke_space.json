@@ -1,0 +1,161 @@
+{
+  "base_url": "https://abelcetina-amazon-review-api.hf.space",
+  "date": "2026-11-29 16:02",
+  "health": {
+    "status": "ok",
+    "models": {
+      "polarity": "tfidf_logreg",
+      "generate": [
+        "t5",
+        "char"
+      ]
+    },
+    "revisions": {
+      "classifier": "fefb1dd6bcba8e83f434703fa2ee2401da307dd6",
+      "char": "d5a962940c40a865808fe2d25cb654dd5401b8a0",
+      "t5": "0d9e0a7ef4b3d6c9e3e76f3e09e7a5a476ed6094"
+    },
+    "request_id": "f96e33c7b6c649f8a98c49dce121653a"
+  },
+  "checks": {
+    "health": true,
+    "polarity_schema": true,
+    "generate_t5_status": 200,
+    "generate_char_status": 200,
+    "empty_text_422": true,
+    "too_long_422": true,
+    "body_over_8kb_413": true,
+    "gradio_polarity": true,
+    "gradio_generate": true
+  },
+  "latency_ms": {
+    "polarity": {
+      "n": 5,
+      "p50": 80.9,
+      "p95": 88.3,
+      "mean": 81.7
+    },
+    "generate_t5": {
+      "n": 3,
+      "p50": 685.4,
+      "p95": 891.5,
+      "mean": 699.4
+    },
+    "generate_char": {
+      "n": 3,
+      "p50": 87.0,
+      "p95": 87.5,
+      "mean": 86.4
+    },
+    "gradio_polarity": {
+      "n": 1,
+      "p50": 169.1,
+      "p95": 169.1,
+      "mean": 169.1
+    },
+    "gradio_generate": {
+      "n": 1,
+      "p50": 766.5,
+      "p95": 766.5,
+      "mean": 766.5
+    }
+  },
+  "samples": [
+    {
+      "model": "flan-t5-base",
+      "input": "great blender. it crushes ice in seconds, easy to clean and very quiet. highly recommend.",
+      "polarity": 1,
+      "label": "positive",
+      "confidence": 0.998,
+      "target_polarity": 0,
+      "target_label": "negative",
+      "generated_text": "this blender is terrible. it takes forever to crush ice, is difficult to clean and loud. do not recommend.",
+      "generated_polarity": {
+        "polarity": 0,
+        "label": "negative",
+        "confidence": 1.0
+      },
+      "request_id": "482344a479914f679ae52ddf6d7bd0be"
+    },
+    {
+      "model": "flan-t5-base",
+      "input": "waste of money. the zipper broke after two days and the seller never answered my emails.",
+      "polarity": 0,
+      "label": "negative",
+      "confidence": 0.9993,
+      "target_polarity": 1,
+      "target_label": "positive",
+      "generated_text": "i highly recommend this product. the zipper lasted for over a year without any issues, and the seller responded promptly to my emails.",
+      "generated_polarity": {
+        "polarity": 1,
+        "label": "positive",
+        "confidence": 0.8161
+      },
+      "request_id": "513b296eb2d043ca9afba206495f7c2f"
+    },
+    {
+      "model": "flan-t5-base",
+      "input": "the book arrived on time and the story kept me reading until 3 am. loved every page.",
+      "polarity": 1,
+      "label": "positive",
+      "confidence": 0.968,
+      "target_polarity": 0,
+      "target_label": "negative",
+      "generated_text": "the book arrived late and the story did not keep me reading until 3 am. hated every page.",
+      "generated_polarity": {
+        "polarity": 0,
+        "label": "negative",
+        "confidence": 0.9598
+      },
+      "request_id": "8ff9db2ebe7a491fbed87c27cd4c68a1"
+    },
+    {
+      "model": "char-seq2seq",
+      "input": "great blender. it crushes ice in seconds, easy to clean and very quiet. highly recommend.",
+      "polarity": 1,
+      "label": "positive",
+      "confidence": 0.998,
+      "target_polarity": 0,
+      "target_label": "negative",
+      "generated_text": "this product is terrible. it is a great book for a start to read and excellent product.",
+      "generated_polarity": {
+        "polarity": 1,
+        "label": "positive",
+        "confidence": 0.969
+      },
+      "request_id": "8c65b575de8b49b8a7bf86673f5f1387"
+    },
+    {
+      "model": "char-seq2seq",
+      "input": "waste of money. the zipper broke after two days and the seller never answered my emails.",
+      "polarity": 0,
+      "label": "negative",
+      "confidence": 0.9993,
+      "target_polarity": 1,
+      "target_label": "positive",
+      "generated_text": "this product is terrible. it is a great book for a start to read it and i would not recommend this product to anyone.",
+      "generated_polarity": {
+        "polarity": 0,
+        "label": "negative",
+        "confidence": 0.976
+      },
+      "request_id": "7761513075d949688e9a8766c7435bbc"
+    },
+    {
+      "model": "char-seq2seq",
+      "input": "the book arrived on time and the story kept me reading until 3 am. loved every page.",
+      "polarity": 1,
+      "label": "positive",
+      "confidence": 0.968,
+      "target_polarity": 0,
+      "target_label": "negative",
+      "generated_text": "this product is terrible. it is a great book for a start to read it and would not recommend it to anyone.",
+      "generated_polarity": {
+        "polarity": 0,
+        "label": "negative",
+        "confidence": 0.974
+      },
+      "request_id": "1bca366f0fa84d3b9f0279fb056b02d1"
+    }
+  ]
+}

@@ -1,0 +1,72 @@
+{
+  "base_model": "google/flan-t5-base",
+  "max_len": 192,
+  "lr": 0.0003,
+  "batch_per_device": 16,
+  "gpus": 2,
+  "epochs_max": 4,
+  "patience": 2,
+  "num_beams": 4,
+  "train_examples": 15270,
+  "validation_examples": 858,
+  "eval_history": [
+    {
+      "eval_loss": 3.173646926879883,
+      "eval_runtime": 9.8579,
+      "eval_samples_per_second": 87.037,
+      "eval_steps_per_second": 1.42,
+      "epoch": 1.0,
+      "step": 478
+    },
+    {
+      "eval_loss": 3.110856771469116,
+      "eval_runtime": 9.7828,
+      "eval_samples_per_second": 87.705,
+      "eval_steps_per_second": 1.431,
+      "epoch": 2.0,
+      "step": 956
+    },
+    {
+      "eval_loss": 3.0905983448028564,
+      "eval_runtime": 9.8052,
+      "eval_samples_per_second": 87.505,
+      "eval_steps_per_second": 1.428,
+      "epoch": 3.0,
+      "step": 1434
+    },
+    {
+      "eval_loss": 3.09883451461792,
+      "eval_runtime": 10.2179,
+      "eval_samples_per_second": 83.97,
+      "eval_steps_per_second": 1.37,
+      "epoch": 4.0,
+      "step": 1912
+    }
+  ],
+  "best_eval_loss": 3.0905983448028564,
+  "epochs_run": 4.0,
+  "train_minutes": 33.731945816675825,
+  "parameters": 247577856,
+  "perplexity": {
+    "test_all": {
+      "unit": "subword_token",
+      "n_units": 45762,
+      "n_chars": 180784,
+      "total_nll_nats": 68951.9033203125,
+      "mean_nll_nats": 1.506750214595352,
+      "perplexity": 4.512043768415254,
+      "bits_per_char": 0.5502509568328507
+    },
+    "test_forward": {
+      "unit": "subword_token",
+      "n_units": 23056,
+      "n_chars": 94754,
+      "total_nll_nats": 27295.56317138672,
+      "mean_nll_nats": 1.1838811229782582,
+      "perplexity": 3.2670293716359455,
+      "bits_per_char": 0.4155937862848117
+    }
+  },
+  "generation_seconds": 72.61643362045288,
+  "smoke": false
+}

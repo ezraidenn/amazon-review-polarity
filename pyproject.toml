@@ -1,0 +1,9 @@
+[project]
+name = "amazon-reviews"
+version = "0.1.0"
+requires-python = ">=3.10"
+
+[tool.pytest.ini_options]
+pythonpath = ["src", "scripts"]
+testpaths = ["tests"]
+filterwarnings = ["ignore::DeprecationWarning"]

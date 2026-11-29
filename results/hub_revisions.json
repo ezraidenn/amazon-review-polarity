@@ -1,0 +1,14 @@
+{
+  "classifier": {
+    "repo": "abelcetina/amazon-review-classifiers",
+    "revision": "fefb1dd6bcba8e83f434703fa2ee2401da307dd6"
+  },
+  "char": {
+    "repo": "abelcetina/amazon-review-char-seq2seq",
+    "revision": "d5a962940c40a865808fe2d25cb654dd5401b8a0"
+  },
+  "t5": {
+    "repo": "abelcetina/flan-t5-base-amazon-polarity-flip",
+    "revision": "0d9e0a7ef4b3d6c9e3e76f3e09e7a5a476ed6094"
+  }
+}
